@@ -1,4 +1,5 @@
 import json
+import os
 import traceback
 from unittest.mock import Mock
 
@@ -48,6 +49,30 @@ def init_app(pipeline_factory: PipelineFactory) -> CodeGateServer:
         description=__description__,
         version=__version__,
     )
+
+    @app.middleware("http")
+    async def api_key_auth(request: Request, call_next):
+        """Optional API key authentication for /api/v1 routes.
+
+        When CODEGATE_API_KEY is set, all /api/v1 requests must include
+        it as a Bearer token. When unset, the API is open (backwards compatible).
+        """
+        api_key = os.environ.get("CODEGATE_API_KEY", "")
+        if api_key and request.url.path.startswith("/api/v1"):
+            auth_header = request.headers.get("Authorization", "")
+            if not auth_header.startswith("Bearer "):
+                return JSONResponse(
+                    {"error": "Missing or invalid Authorization header"},
+                    status_code=401,
+                )
+            token = auth_header[len("Bearer "):]
+            if token != api_key:
+                return JSONResponse(
+                    {"error": "Invalid API key"},
+                    status_code=401,
+                )
+        response = await call_next(request)
+        return response
 
     @app.middleware("http")
     async def log_user_agent(request: Request, call_next):
