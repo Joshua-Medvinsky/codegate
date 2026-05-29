@@ -1,4 +1,5 @@
 import json
+import os
 import traceback
 from unittest.mock import Mock
 
@@ -57,13 +58,28 @@ def init_app(pipeline_factory: PipelineFactory) -> CodeGateServer:
         response = await call_next(request)
         return response
 
-    app.add_middleware(
-        CORSMiddleware,
-        allow_origins=["*"],
-        allow_credentials=True,
-        allow_methods=["*"],
-        allow_headers=["*"],
-    )
+    # CORS configuration: use explicit origin allowlist from environment.
+    # CODEGATE_ALLOWED_ORIGINS is a comma-separated list of allowed origins.
+    # If not set, no CORS headers are sent (safe default for a security gateway).
+    allowed_origins_str = os.environ.get("CODEGATE_ALLOWED_ORIGINS", "")
+    if allowed_origins_str:
+        allowed_origins = [o.strip() for o in allowed_origins_str.split(",") if o.strip()]
+        app.add_middleware(
+            CORSMiddleware,
+            allow_origins=allowed_origins,
+            allow_credentials=False,
+            allow_methods=["GET", "PUT", "POST", "DELETE", "OPTIONS"],
+            allow_headers=["Content-Type", "Authorization", "Accept"],
+        )
+    else:
+        # No CORS headers — safe default for security middleware
+        app.add_middleware(
+            CORSMiddleware,
+            allow_origins=[],
+            allow_credentials=False,
+            allow_methods=[],
+            allow_headers=[],
+        )
     # Apply error handling middleware
     app.add_middleware(ServerErrorMiddleware, handler=custom_error_handler)
 
